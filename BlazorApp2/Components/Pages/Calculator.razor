@@ -1,0 +1,371 @@
+﻿@page "/calculator"
+@rendermode InteractiveServer
+@using System.Text 
+
+<div class="Calculator">
+    <Display expression="@displayExp" result="@result" />
+    <Keys OnKeyClick="HandleButtonClick" />
+</div>
+
+@code {
+    private List<string> expressionList = new();
+    private string displayExp = "";
+    private string result = "0";
+    private string lastKey = "";
+
+    private async Task HandleButtonClick(string key)
+    {
+        lastKey = key;
+
+        switch (key)
+        {
+            case "ac":
+                expressionList.Clear();
+                displayExp = "";
+                result = "0";
+                break;
+            case "del":
+                if (expressionList.Any())
+                {
+                    expressionList.RemoveAt(expressionList.Count - 1);
+                }
+                break;
+            case "=":
+                try
+                {
+                    Console.WriteLine($"Evaluating expression: {displayExp}");
+
+                    var processor = new ExpressionProcessor(displayExp);
+                    double evalResult = processor.Evaluate();
+
+                    Console.WriteLine($"Evaluation result: {evalResult}");
+
+                    result = evalResult.ToString();
+                }
+                catch (Exception ex)
+                {
+                    result = "Error";
+                    Console.WriteLine($"Evaluation error: {ex.Message}");
+                }
+                break;
+            default:
+                expressionList.Add(key);
+                break;
+        }
+
+        displayExp = string.Join(" ", expressionList);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Full-featured mathematical expression parser/evaluator
+    /// </summary>
+    public class ExpressionProcessor
+    {
+        private readonly string _input; // Original input string
+        private int _position; // Current parsing position
+
+        public ExpressionProcessor(string input)
+        {
+            // Preprocess input to handle implicit multiplication and remove spaces
+            _input = PreprocessInput(input.Replace(" ", ""));
+            _position = 0; // Start parsing from beginning
+        }
+
+        /// <summary>
+        /// Main entry point for evaluation
+        /// </summary>
+        public double Evaluate()
+        {
+            var result = ParseExpression(); // Start parsing from highest level
+            if (!IsEndOfInput()) // Check for leftover characters
+                throw new InvalidOperationException("Unexpected characters at end of input");
+            return result; // Return final result
+        }
+
+        #region Parser Implementation
+
+        /// <summary>
+        /// Parses addition/subtraction (lowest precedence)
+        /// </summary>
+        private double ParseExpression()
+        {
+            double result = ParseTerm(); // Parse higher precedence first
+
+            while (true)
+            {
+                switch (Peek())
+                {
+                    case '+':
+                        Next(); // Consume '+'
+                        result += ParseTerm(); // Parse next term
+                        break;
+                    case '-':
+                        Next(); // Consume '-'
+                        result -= ParseTerm(); // Parse next term
+                        break;
+                    default:
+                        return result; // Exit when no more +/-
+                }
+            }
+        }
+
+        /// <summary>
+        /// Parses multiplication/division (middle precedence)
+        /// </summary>
+        private double ParseTerm()
+        {
+            double result = ParseExponent(); // Parse higher precedence first
+
+            while (true)
+            {
+                switch (Peek())
+                {
+                    case '*':
+                        Next(); // Consume '*'
+                        result *= ParseExponent(); // Parse next exponent
+                        break;
+                    case '/':
+                        Next(); // Consume '/'
+                        result /= ParseExponent(); // Parse next exponent
+                        break;
+                    default:
+                        return result; // Exit when no more */
+                }
+            }
+        }
+
+        /// <summary>
+        /// Parses exponents (right-associative)
+        /// </summary>
+        private double ParseExponent()
+        {
+            double result = ParseFactor(); // Parse base
+
+            if (Peek() == '^') // Check for exponent operator
+            {
+                Next(); // Consume '^'
+                        // Right-associative: 2^3^4 = 2^(3^4)
+                result = Math.Pow(result, ParseExponent());
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Parses primary elements with implicit multiplication handling
+        /// </summary>
+        private double ParseFactor()
+        {
+            // Handle unary minus (e.g., -5)
+            if (Peek() == '-')
+            {
+                Next(); // Consume '-'
+                return -ParseFactor(); // Recursively parse value
+            }
+
+            double value = ParsePrimary(); // Parse number/function/constant
+
+            // Handle factorial operator (!)
+            while (Peek() == '!')
+            {
+                Next(); // Consume '!'
+                value = Factorial(value); // Calculate factorial
+            }
+
+            // Handle implicit multiplication (e.g., 2(3) → 2*3)
+            if (IsImplicitMultiplicationNext())
+            {
+                value *= ParseFactor(); // Multiply with next factor
+            }
+
+            return value;
+        }
+
+        /// <summary>
+        /// Parses primary elements (numbers, constants, functions, parentheses)
+        /// </summary>
+        private double ParsePrimary()
+        {
+            switch (Peek())
+            {
+                case '(':
+                    return ParseParentheses(); // Handle (expression)
+                case 'π':
+                    Next(); // Consume 'π'
+                    return Math.PI; // Return constant value
+                case 'e':
+                    Next(); // Consume 'e'
+                    return Math.E; // Return constant value
+                case '√':
+                    return ParseSquareRoot(); // Handle √(expression)
+                default:
+                    if (char.IsLetter(Peek()))
+                        return ParseFunction(); // Handle sin, cos, etc.
+                    return ParseNumber(); // Handle regular numbers
+            }
+        }
+
+        /// <summary>
+        /// Parses parenthesized expressions (e.g., (3+4))
+        /// </summary>
+        private double ParseParentheses()
+        {
+            Next(); // Consume '('
+            double value = ParseExpression(); // Parse inner expression
+            if (Next() != ')') // Consume ')' and validate
+                throw new InvalidOperationException("Missing closing parenthesis");
+            return value;
+        }
+
+        /// <summary>
+        /// Parses square root function (√)
+        /// </summary>
+        private double ParseSquareRoot()
+        {
+            Next(); // Consume '√'
+            if (Peek() != '(') // Validate syntax
+                throw new InvalidOperationException("√ requires parentheses");
+            Next(); // Consume '('
+            double value = Math.Sqrt(ParseExpression()); // Calculate sqrt
+            Next(); // Consume ')'
+            return value;
+        }
+
+        /// <summary>
+        /// Parses mathematical functions (sin, cos, tan, ln, log)
+        /// </summary>
+        private double ParseFunction()
+        {
+            string functionName = "";
+
+            // Capture full function name (e.g., "sin")
+            while (!IsEndOfInput() && char.IsLetter(Peek()))
+                functionName += Next();
+
+            if (Peek() != '(') // Validate function syntax
+                throw new InvalidOperationException($"Function {functionName} requires parentheses");
+
+            Next(); // Consume '('
+            double arg = ParseExpression(); // Parse function argument
+            Next(); // Consume ')'
+
+            // Map function names to Math operations
+            return functionName.ToLower() switch
+            {
+                "sin" => Math.Sin(arg),
+                "cos" => Math.Cos(arg),
+                "tan" => Math.Tan(arg),
+                "ln" => Math.Log(arg),
+                "log" => Math.Log10(arg),
+                _ => throw new InvalidOperationException($"Unknown function: {functionName}")
+            };
+        }
+
+        /// <summary>
+        /// Parses numerical values (integers and decimals)
+        /// </summary>
+        private double ParseNumber()
+        {
+            string numberStr = "";
+
+            // Capture all digits and decimal points
+            while (!IsEndOfInput() && (char.IsDigit(Peek()) || Peek() == '.'))
+                numberStr += Next();
+
+            // Validate and convert to double
+            if (double.TryParse(numberStr, out double number))
+                return number;
+
+            throw new InvalidOperationException($"Invalid number format: {numberStr}");
+        }
+
+        #endregion
+
+        #region Helper Methods
+
+        /// <summary>
+        /// Preprocesses input to insert implicit multiplication operators
+        /// </summary>
+        private string PreprocessInput(string input)
+        {
+            var result = new StringBuilder();
+            for (int i = 0; i < input.Length; i++)
+            {
+                char current = input[i];
+                char next = i < input.Length - 1 ? input[i + 1] : '\0';
+
+                result.Append(current);
+
+                // Insert * where implicit multiplication is needed
+                if (IsImplicitMultiplicationCase(current, next))
+                {
+                    result.Append('*');
+                }
+            }
+            return result.ToString();
+        }
+
+        /// <summary>
+        /// Checks if current and next characters require implicit multiplication
+        /// </summary>
+        private bool IsImplicitMultiplicationCase(char current, char next)
+        {
+            return (IsOperand(current) && (next == '(' || next == 'π' || next == 'e' || next == '√' || char.IsLetter(next))) ||
+                   ((current == ')' || current == 'π' || current == 'e') && (char.IsDigit(next) || next == '(' || next == 'π' || next == 'e' || next == '√' || char.IsLetter(next)));
+        }
+
+        /// <summary>
+        /// Checks if a character is a number/constant operand
+        /// </summary>
+        private bool IsOperand(char c)
+        {
+            return char.IsDigit(c) || c == 'π' || c == 'e';
+        }
+
+        /// <summary>
+        /// Checks if next character requires implicit multiplication
+        /// </summary>
+        private bool IsImplicitMultiplicationNext()
+        {
+            char next = Peek();
+            return next == '(' || next == 'π' || next == 'e' || next == '√' || char.IsDigit(next) || char.IsLetter(next);
+        }
+
+        /// <summary>
+        /// Calculates factorial (recursive implementation)
+        /// </summary>
+        private double Factorial(double n)
+        {
+            if (n < 0 || (n % 1) != 0)
+                throw new InvalidOperationException("Factorial requires non-negative integer");
+
+            return n == 0 || n == 1 ? 1 : n * Factorial(n - 1);
+        }
+
+        /// <summary>
+        /// Returns current character without advancing position
+        /// </summary>
+        private char Peek() =>
+            _position < _input.Length ? _input[_position] : '\0';
+
+        /// <summary>
+        /// Checks if parsing has reached the end of input
+        /// </summary>
+        private bool IsEndOfInput() =>
+            _position >= _input.Length;
+
+        /// <summary>
+        /// Advances to next character and returns it
+        /// </summary>
+        private char Next()
+        {
+            if (_position >= _input.Length)
+                throw new InvalidOperationException("Unexpected end of input");
+
+            return _input[_position++];
+        }
+
+        #endregion
+    }
+}
