@@ -3,7 +3,7 @@
     <p class="result">@result</p>
 </div>
 
-@code { 
-    [Parameter] public string expression { get; set; }
-    [Parameter] public string result { get; set; }
+@code {
+    [Parameter] public string expression { get; set; } = string.Empty;
+    [Parameter] public string result { get; set; } = "0";
 }

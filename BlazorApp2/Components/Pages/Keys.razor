@@ -1,6 +1,5 @@
 ﻿@page "/keys"
 @rendermode InteractiveServer
-@inject IJSRuntime JS
 
 <PageTitle>Keys</PageTitle>
 
@@ -8,14 +7,14 @@
     <div class="sciKeys">
         @foreach (var key in sciKeys)
         {
-            <button class="btn btn-primary" @onclick="(e) => JSClick(key, e)">@key</button>
+            <button @onclick="() => HandleKeyClick(key)">@key</button>
         }
     </div>
     <div class="line"></div>
     <div class="basicKeys">
         @foreach (var key in basicKeys)
         {
-            <button class="@getButtonType(key)" @onclick="(e) => JSClick(key, e)">@key</button>
+            <button class="@getButtonType(key)" @onclick="(e) => HandleKeyClick(key)">@key</button>
         }
     </div>
 </div>
@@ -24,32 +23,16 @@
     // Event callback to pass the key value to the parent Calculator component
     [Parameter] public EventCallback<string> OnKeyClick { get; set; }
 
-    private string LastKey = "";
     private string[] sciKeys = new string[] { "sin", "cos", "ln", "log", "tan", "π", "e", "^", "!", "√" };
     private string[] basicKeys = new string[] {"7", "8", "9", "*", "/",
     "4", "5", "6", "-", "(", "1", "2", "3", "+", ")", ".", "0", "del", "ac", "="};
 
-    private async Task JSClick(string key, MouseEventArgs e)
+    private async Task  HandleKeyClick(string key)
     {
-        //Console.WriteLine($"JSClick - Key: {key}");
-
-        // Invoking JavaScript function to get the key value
-        await JS.InvokeVoidAsync("getElementText", DotNetObjectReference.Create(this), key);
-
-        LastKey = key;
-        //Console.WriteLine($"JSClick - las key updated to: {key}");
-
-        // Pass LastKey to the parent component
         if (OnKeyClick.HasDelegate)
         {
-            //Console.WriteLine("OnKeyClick has a delegate. Invoking...");
-            await OnKeyClick.InvokeAsync(LastKey); // Pass LastKey instead of key
+            await OnKeyClick.InvokeAsync(key);
         }
-        else
-        {
-            //Console.WriteLine("OnKeyClick does not have a delegate.");
-        }
-
     }
 
     private string getButtonType(string key)
