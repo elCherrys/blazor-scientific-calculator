@@ -1,6 +1,7 @@
 ﻿@page "/calculator"
 @rendermode InteractiveServer
 @using BlazorApp2.Services
+@using System.Globalization;
 
 <div class="Calculator">
     <Display expression="@displayExp" result="@result" />
@@ -11,11 +12,9 @@
     private List<string> expressionList = new();
     private string displayExp = "";
     private string result = "0";
-    private string lastKey = "";
 
     private async Task HandleButtonClick(string key)
     {
-        lastKey = key;
 
         switch (key)
         {
@@ -31,6 +30,11 @@
                 }
                 break;
             case "=":
+                if (string.IsNullOrEmpty(displayExp))
+                {
+                    result = "0";
+                    break;
+                }
                 try
                 {
                     Console.WriteLine($"Evaluating expression: {displayExp}");
@@ -38,9 +42,13 @@
                     var processor = new ExpressionProcessor(displayExp);
                     double evalResult = processor.Evaluate();
 
+                    result = double.IsNaN(evalResult) || double.IsInfinity(evalResult)
+                    ? "Error"
+                    : evalResult.ToString(CultureInfo.InvariantCulture);
+
                     Console.WriteLine($"Evaluation result: {evalResult}");
 
-                    result = evalResult.ToString();
+                    result = evalResult.ToString(CultureInfo.InvariantCulture);
                 }
                 catch (Exception ex)
                 {
@@ -49,7 +57,7 @@
                 }
                 break;
             default:
-                expressionList.Add(key);
+                expressionList.Add(key);    
                 break;
         }
 

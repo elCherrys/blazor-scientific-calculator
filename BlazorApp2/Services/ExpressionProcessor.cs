@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using System.Globalization;
 
 namespace BlazorApp2.Services
 {
@@ -129,20 +130,24 @@ namespace BlazorApp2.Services
         {
             Next();
             double value = ParseExpression();
-            if (Next() != ')')
+            if (Peek() != ')')
                 throw new InvalidOperationException("Missing closing parenthesis");
+            Next();
             return value;
+        }
+
+        private double ParseFunctionArguments(string targetName)
+        {
+            if (Peek() != '(')
+                throw new InvalidOperationException ($"{targetName} requires parentheses");
+            return ParseParentheses();
         }
 
         private double ParseSquareRoot()
         {
             Next();
-            if (Peek() != '(') 
-                throw new InvalidOperationException("√ requires parentheses");
-            Next(); 
-            double value = Math.Sqrt(ParseExpression()); // Calculate sqrt
-            Next();
-            return value;
+            double arg = ParseFunctionArguments("√");
+            return Math.Sqrt(arg);
         }
 
         private double ParseFunction()
@@ -152,12 +157,7 @@ namespace BlazorApp2.Services
             while (!IsEndOfInput() && char.IsLetter(Peek()))
                 functionName += Next();
 
-            if (Peek() != '(') 
-                throw new InvalidOperationException($"Function {functionName} requires parentheses");
-
-            Next(); 
-            double arg = ParseExpression(); 
-            Next();
+            double arg = ParseFunctionArguments($"Function {functionName}"); 
 
             return functionName.ToLower() switch
             {
@@ -179,7 +179,7 @@ namespace BlazorApp2.Services
                 numberStr += Next();
 
 
-            if (double.TryParse(numberStr, out double number))
+            if (double.TryParse(numberStr, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double number))
                 return number;
 
             throw new InvalidOperationException($"Invalid number format: {numberStr}");
@@ -225,7 +225,16 @@ namespace BlazorApp2.Services
             if (n < 0 || (n % 1) != 0)
                 throw new InvalidOperationException("Factorial requires non-negative integer");
 
-            return n == 0 || n == 1 ? 1 : n * Factorial(n - 1);
+            if (n > 170)
+                throw new InvalidOperationException("Factorial input is too large");
+
+            double result = 1;
+            for (int i = 2; i <= (int)n; i++)
+            {
+                result *= i;
+            }
+
+            return result;
         }
 
         private char Peek() =>
