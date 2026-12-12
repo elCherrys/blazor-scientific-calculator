@@ -10,7 +10,8 @@ namespace BlazorApp2.Services
 
         public ExpressionProcessor(string input)
         {
-            
+            if (string .IsNullOrWhiteSpace(input))
+                throw new ArgumentException("Expression cannot be empty.", nameof (input));
             _input = PreprocessInput(input.Replace(" ", ""));
             _position = 0;
         }
